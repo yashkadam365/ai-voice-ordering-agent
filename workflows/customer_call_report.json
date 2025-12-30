@@ -1,0 +1,309 @@
+{
+  "name": "customer_call_report",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "c41ed927-fa63-4ab5-ab39-0fb85ea380af",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "47e7bf58-5f08-45c0-bf57-53398fb53dcf",
+      "name": "Webhook",
+      "webhookId": "c41ed927-fa63-4ab5-ab39-0fb85ea380af"
+    },
+    {
+      "parameters": {
+        "jsCode": "const callData = $input.item.json;\n\n// VAPI sends this structure on call end\nconst phoneNumber = callData.customer?.number || \"Unknown\";\nconst duration = callData.call?.duration || 0; // in seconds\nconst callId = callData.call?.id || \"Unknown\";\n\n// Extract analysis data (if available)\nconst summary = callData.message?.analysis?.summary || \"No summary available\";\nconst outcome = callData.message?.analysis?.structuredData?.Outcome || \"Unknown\";\n\n// Extract order ID if created during call\nconst orderId = callData.message?.analysis?.structuredData?.OrderId || null;\n\nreturn {\n  json: {\n    phoneNumber,\n    duration,\n    callId,\n    summary,\n    outcome,\n    orderId,\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "6241e885-e1da-4c0a-911c-51da1a413edb",
+      "name": "Extract Call Data"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appf2mEzSZXKSCnXJ",
+          "mode": "list",
+          "cachedResultName": "Spice72 Menu & Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblfLu01lPrmjxM9a",
+          "mode": "list",
+          "cachedResultName": "Call Logs",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ/tblfLu01lPrmjxM9a"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Phone Number": "={{ $json.phoneNumber }}",
+            "Duration": "={{ $json.duration }}",
+            "Summary": "={{ $json.summary }}",
+            "Order ID Link": "={{ $json.orderId }}",
+            "Outcome": "={{ $json.outcome }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Call ID",
+              "displayName": "Call ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "Phone Number",
+              "displayName": "Phone Number",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Duration",
+              "displayName": "Duration",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outcome",
+              "displayName": "Outcome",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Order Placed",
+                  "value": "Order Placed"
+                },
+                {
+                  "name": "Inquiry Only",
+                  "value": "Inquiry Only"
+                },
+                {
+                  "name": "Transferred",
+                  "value": "Transferred"
+                },
+                {
+                  "name": "Dropped",
+                  "value": "Dropped"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Order ID Link",
+              "displayName": "Order ID Link",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        384,
+        0
+      ],
+      "id": "9167cff9-4397-41bb-bd21-11012fa5329f",
+      "name": "Create a record",
+      "credentials": {
+  "airtableTokenApi": {
+    "id": "ENV_AIRTABLE_API",
+    "name": "Airtable Credential (Env)"
+  }
+}
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e185cc6c-4af4-4afc-a983-3a23c571523a",
+              "leftValue": "={{ $json.orderId || '' }}\n",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        592,
+        0
+      ],
+      "id": "84aa711a-2ad6-4772-94d9-1cfb7582958b",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        816,
+        -16
+      ],
+      "id": "8eadd23e-a7eb-409b-b010-758d769e0ae2",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "call": {
+            "id": "test_call_001",
+            "duration": 120
+          },
+          "customer": {
+            "number": "+91 9876542211"
+          },
+          "message": {
+            "analysis": {
+              "summary": "Test call - customer inquired about menu",
+              "structuredData": {
+                "Outcome": "Inquiry Only"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Call Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Call Data": {
+      "main": [
+        [
+          {
+            "node": "Create a record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a record": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "8a2c52c7-daf1-4a05-ae0c-eec2398218a5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ade8168786351a9ff8bbc663c2e765c8e02ce207cdf3151acbac2a407213ed35"
+  },
+  "id": "dWydlSXd3xFZjkGZ",
+  "tags": []
+}

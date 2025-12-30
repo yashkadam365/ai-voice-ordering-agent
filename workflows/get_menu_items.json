@@ -1,0 +1,132 @@
+{
+  "name": "get_menu_items",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Extract input parameters\nconst category = $input.item.json.category || null;\nconst dietaryFilter = $input.item.json.dietary_filter || null;\nconst availableOnly = $input.item.json.available_only !== false;\n\nreturn {\n  json: {\n    category,\n    dietaryFilter,\n    availableOnly\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        352
+      ],
+      "id": "5eab5157-2c65-457f-b800-e9c58514defe",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appf2mEzSZXKSCnXJ",
+          "mode": "list",
+          "cachedResultName": "Spice72 Menu & Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbloy6W5SYjNbCPWN",
+          "mode": "list",
+          "cachedResultName": "Menu",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ/tbloy6W5SYjNbCPWN"
+        },
+        "filterByFormula": "={{ \n  (\n    [\n      $json.availableOnly ? \"{Available} = 1\" : \"\",\n      $json.category ? \"{Category} = \\\"\" + $json.category + \"\\\"\" : \"\",\n      $json.dietaryFilter === \"vegan\" ? \"{Vegan Options} = 1\" : \"\",\n      $json.dietaryFilter === \"gluten_free\" ? \"{Gluten Free Option} = 1\" : \"\"\n    ]\n    .filter(x => x)\n    .join(\", \")\n  ) \n  ? \n    \"AND(\" + \n      [\n        $json.availableOnly ? \"{Available} = 1\" : \"\",\n        $json.category ? \"{Category} = \\\"\" + $json.category + \"\\\"\" : \"\",\n        $json.dietaryFilter === \"vegan\" ? \"{Vegan Options} = 1\" : \"\",\n        $json.dietaryFilter === \"gluten_free\" ? \"{Gluten Free Option} = 1\" : \"\"\n      ]\n      .filter(x => x)\n      .join(\", \") \n    + \")\" \n  :\n    \"\"\n}}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        848,
+        352
+      ],
+      "id": "063cf035-6be3-4cd6-885b-a8647ebb9819",
+      "name": "Search records",
+      "credentials": {
+  "airtableTokenApi": {
+    "id": "ENV_AIRTABLE_API",
+    "name": "Airtable Credential (Env)"
+  }
+}
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst menuItems = [];\n\nfor (const item of items) {\n  // Access fields directly from json, not from json.fields\n  const data = item.json;\n  \n  menuItems.push({\n    name: data[\"Item Name\"],\n    description: data.Description || \"\",\n    price: data.Price || 0,\n    category: data.Category || \"\",\n    spiceLevel: data[\"Spice Level\"] || \"\",\n    available: data.Available || false,\n    veganOption: data[\"Vegan Options\"] || false,  // Note: \"Options\" not \"Option\"\n    glutenFreeOption: data[\"Gluten Free Option\"] || false,\n    customizable: data.Customizable || []\n  });\n}\n\nreturn {\n  json: {\n    success: true,\n    itemCount: menuItems.length,\n    items: menuItems,\n    message: `Found ${menuItems.length} items matching your criteria`\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        352
+      ],
+      "id": "50a5a314-053b-4ade-83de-6427ba6fc4c7",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        464,
+        352
+      ],
+      "id": "b230ffc5-fd03-4774-87dd-409608df9bce",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        []
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "bab20c13-c5e1-4997-b8c0-846e02587102",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ade8168786351a9ff8bbc663c2e765c8e02ce207cdf3151acbac2a407213ed35"
+  },
+  "id": "6fVv5NZDWl0jhTNE",
+  "tags": []
+}

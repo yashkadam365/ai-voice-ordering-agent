@@ -1,0 +1,126 @@
+{
+  "name": "validate_customization",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const itemName = $input.item.json.itemName;\nconst customization = $input.item.json.customization;\n\nreturn {\n  json: {\n    itemName,\n    customization\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        352
+      ],
+      "id": "ff7385e1-3ffb-465b-93b7-dbdd78b21ec1",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appf2mEzSZXKSCnXJ",
+          "mode": "list",
+          "cachedResultName": "Spice72 Menu & Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbloy6W5SYjNbCPWN",
+          "mode": "list",
+          "cachedResultName": "Menu",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ/tbloy6W5SYjNbCPWN"
+        },
+        "filterByFormula": "={{ '{Item Name} = \"' + $json.itemName + '\"' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        896,
+        352
+      ],
+      "id": "2a75e6c5-7905-496f-8be4-66f68fc0ec57",
+      "name": "Search records",
+      "credentials": {
+  "airtableTokenApi": {
+    "id": "ENV_AIRTABLE_API",
+    "name": "Airtable Credential (Env)"
+  }
+}
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.item.json;\nconst customization = $('Code in JavaScript').item.json.customization;\n\nconst fields = item;\nconst itemName = fields[\"Item Name\"];\nconst customizableOptions = fields.Customizable || [];\n\nconst validationResult = {\n  itemName,\n  valid: true,\n  errors: [],\n  warnings: []\n};\n\n// Check if item exists\nif (!fields) {\n  return {\n    json: {\n      valid: false,\n      errors: [\"Item not found in menu\"],\n      itemName: $('Code in JavaScript').item.json.itemName\n    }\n  };\n}\n\n// Check if item is available\nif (!fields.Available) {\n  validationResult.valid = false;\n  validationResult.errors.push(`${itemName} is currently unavailable`);\n}\n\n// Validate each customization request\nif (customization.spiceLevel) {\n  if (!customizableOptions.includes(\"Spice Level\")) {\n    validationResult.valid = false;\n    validationResult.errors.push(`Spice level cannot be customized for ${itemName}`);\n  }\n  // Valid spice levels\n  const validSpice = [\"Mild\", \"Medium\", \"Hot\"];\n  if (!validSpice.includes(customization.spiceLevel)) {\n    validationResult.valid = false;\n    validationResult.errors.push(`Invalid spice level: ${customization.spiceLevel}`);\n  }\n}\n\nif (customization.portion) {\n  if (!customizableOptions.includes(\"Portion Size\")) {\n    validationResult.valid = false;\n    validationResult.errors.push(`Portion size cannot be customized for ${itemName}`);\n  }\n}\n\nif (customization.makeVegan) {\n  if (!fields[\"Vegan Options\"]) {\n    validationResult.valid = false;\n    validationResult.errors.push(`${itemName} cannot be made vegan - it contains essential non-vegan ingredients`);\n  } else if (!customizableOptions.includes(\"Vegan\")) {\n    validationResult.warnings.push(`${itemName} is already vegan by default`);\n  }\n}\n\nif (customization.makeGlutenFree) {\n  if (!fields[\"Gluten Free Option\"]) {\n    validationResult.valid = false;\n    validationResult.errors.push(`${itemName} cannot be made gluten-free`);\n  } else if (!customizableOptions.includes(\"Gluten-Free\")) {\n    validationResult.warnings.push(`${itemName} is already gluten-free by default`);\n  }\n}\n\n// Logical impossibility checks (business rules)\n// Example: Butter Chicken without butter\nif (itemName.toLowerCase().includes(\"butter\") && customization.makeVegan) {\n  validationResult.valid = false;\n  validationResult.errors.push(`${itemName} cannot be made vegan as butter is a core ingredient that defines this dish`);\n}\n\n// Example: Garlic naan without garlic\nif (itemName.toLowerCase().includes(\"garlic\") && customization.noGarlic) {\n  validationResult.valid = false;\n  validationResult.errors.push(`${itemName} cannot be made without garlic - it's the defining ingredient. Consider ordering plain naan instead.`);\n}\n\nreturn {\n  json: validationResult\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        352
+      ],
+      "id": "a2769581-04b7-4056-adcd-0e674c48ec2c",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        432,
+        352
+      ],
+      "id": "000e86af-70f1-41da-8d80-6973af23d780",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "9b56ec21-3c75-4b33-97a1-f921bb150030",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ade8168786351a9ff8bbc663c2e765c8e02ce207cdf3151acbac2a407213ed35"
+  },
+  "id": "vlPc3AmRToK0aUdc",
+  "tags": []
+}

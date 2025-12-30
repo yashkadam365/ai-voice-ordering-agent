@@ -1,0 +1,245 @@
+{
+  "name": "get_order_status",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const phoneNumber = $input.item.json.phoneNumber || null;\nconst orderId = $input.item.json.orderId || null;\n\nif (!phoneNumber && !orderId) {\n  throw new Error(\"Either phoneNumber or orderId must be provided\");\n}\n\n// Always try orderId first\nreturn {\n  json: {\n    phoneNumber,\n    orderId,\n    searchBy: orderId ? \"id\" : \"phone\",\n    validatePhone: Boolean(orderId && phoneNumber)\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        352
+      ],
+      "id": "1ab0e141-2956-44c0-9492-2448316e13ed",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8a6c81b2-5ecd-47a7-b32f-487942158f19",
+              "leftValue": "={{ $json.searchBy }}",
+              "rightValue": "id",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        736,
+        352
+      ],
+      "id": "1d9eafdb-9177-41f4-a7cc-e0ccd929f3f1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appf2mEzSZXKSCnXJ",
+          "mode": "list",
+          "cachedResultName": "Spice72 Menu & Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbldRjpthX4x9eTJm",
+          "mode": "list",
+          "cachedResultName": "Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ/tbldRjpthX4x9eTJm"
+        },
+        "filterByFormula": "={Customer Phone} = \"{{ $json.phoneNumber }}\"",
+        "returnAll": false,
+        "limit": 5,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        944,
+        448
+      ],
+      "id": "11b831e2-396c-451e-a0dd-a858c6c3956a",
+      "name": "Search records",
+      "credentials": {
+  "airtableTokenApi": {
+    "id": "ENV_AIRTABLE_API",
+    "name": "Airtable Credential (Env)"
+  }
+}
+    },
+    {
+      "parameters": {
+        "base": {
+          "__rl": true,
+          "value": "appf2mEzSZXKSCnXJ",
+          "mode": "list",
+          "cachedResultName": "Spice72 Menu & Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbldRjpthX4x9eTJm",
+          "mode": "list",
+          "cachedResultName": "Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ/tbldRjpthX4x9eTJm"
+        },
+        "id": "={{ $json.orderId }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        944,
+        256
+      ],
+      "id": "8bcb2ad6-e074-4e69-abbc-5716318d41a1",
+      "name": "Get a record",
+      "credentials": {
+  "airtableTokenApi": {
+    "id": "ENV_AIRTABLE_API",
+    "name": "Airtable Credential (Env)"
+  }
+}
+    },
+    {
+      "parameters": {
+        "jsCode": "const orders = $input.all();\n\nif (!orders || orders.length === 0) {\n  return {\n    json: {\n      success: false,\n      message: \"No orders found for this phone number or order ID\"\n    }\n  };\n}\n\nconst ordersList = orders.map(order => {\n  const data = order.json;\n\n  let items = [];\n  try {\n    items = data[\"Order Items\"]\n      ? JSON.parse(data[\"Order Items\"])\n      : [];\n  } catch (e) {\n    items = [];\n  }\n\n  return {\n    orderId: data[\"Order ID\"] || order.json.id,\n    customerName: data[\"Customer Name\"] || null,\n    customerPhone: data[\"Customer Phone\"] || null,\n    totalPrice: data[\"Total Price\"] || 0,\n    orderStatus: data[\"Order Status\"] || \"Unknown\",\n    estimatedPrepTime: data[\"Estimated Prep Time\"] || null,\n    specialInstructions: data[\"Special Instructions\"] || \"\",\n    createdAt: data.createdTime || null,\n    languageUsed: data[\"Language Used\"] || \"English\",\n    items\n  };\n});\n\n/* CASE 1: searched by orderId OR only one order found */\nif (ordersList.length === 1) {\n  return {\n    json: {\n      success: true,\n      order: ordersList[0]\n    }\n  };\n}\n\n/* CASE 2: searched by phone → multiple orders */\nreturn {\n  json: {\n    success: true,\n    orderCount: ordersList.length,\n    orders: ordersList.map(o => ({\n      orderId: o.orderId,\n      createdAt: o.createdAt,\n      totalPrice: o.totalPrice,\n      orderStatus: o.orderStatus\n    })),\n    message: `Found ${ordersList.length} orders for this phone number`\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        352
+      ],
+      "id": "38786945-a6e2-4755-89e3-f2114b20dad5",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"phoneNumber\": \"+91 9876542211\"\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        176
+      ],
+      "id": "d3e73faa-d113-4dc5-afc2-78c6fbb3ba2d",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        336,
+        352
+      ],
+      "id": "7fdde6e2-5fc1-4ce6-9cd1-1b624a938ba7",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Get a record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a record": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        []
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "297f7a07-7530-48f9-b0f1-a9dd3e0a2756",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ade8168786351a9ff8bbc663c2e765c8e02ce207cdf3151acbac2a407213ed35"
+  },
+  "id": "0VhnDTZPiOrPf0YT",
+  "tags": []
+}

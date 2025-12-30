@@ -1,0 +1,601 @@
+{
+  "name": "update_order",
+  "nodes": [
+    {
+      "parameters": {
+        "base": {
+          "__rl": true,
+          "value": "appf2mEzSZXKSCnXJ",
+          "mode": "list",
+          "cachedResultName": "Spice72 Menu & Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbldRjpthX4x9eTJm",
+          "mode": "list",
+          "cachedResultName": "Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ/tbldRjpthX4x9eTJm"
+        },
+        "id": "={{ $json.orderId }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        592,
+        352
+      ],
+      "id": "c879644a-4354-4e4c-9958-ebde40baa3f8",
+      "name": "Get existing order",
+      "credentials": {
+  "airtableTokenApi": {
+    "id": "ENV_AIRTABLE_API",
+    "name": "Airtable Credential (Env)"
+  }
+}
+    },
+    {
+      "parameters": {
+        "jsCode": "const orderRecord = $input.item.json;\n\n// Access updates from workflow execution context\n// Since we're 2 nodes after Edit Fields, we need to trace back\nconst updates = $execution.customData.get('updates') || \n                $('Edit Fields')?.item?.json?.updates || \n                {};\n\nconst currentOrderItems = JSON.parse(orderRecord[\"Order Items\"]);\nconst currentInstructions = orderRecord[\"Special Instructions\"] || \"\";\n\nreturn {\n  json: {\n    orderId: orderRecord.id,\n    currentOrderItems,\n    currentInstructions,\n    updates\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        352
+      ],
+      "id": "12daeabf-0e0a-45eb-a150-b0418b7dedec",
+      "name": "Parse Current Order"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const orderId = $input.item.json.orderId;\nconst updates = $input.item.json.updates;\n\nreturn {\n  json: {\n    orderId,\n    updates\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        352
+      ],
+      "id": "b4ded9ad-4a2d-470e-91a2-c2c6078bda74",
+      "name": "Input node"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.item.json;\nlet orderItems = [...data.currentOrderItems];\nconst updates = data.updates;\n\n// Remove items\nif (updates.removeItems && updates.removeItems.length > 0) {\n  orderItems = orderItems.filter(item => \n    !updates.removeItems.includes(item.itemName)\n  );\n}\n\n// Modify quantities\nif (updates.modifyItems && updates.modifyItems.length > 0) {\n  for (const mod of updates.modifyItems) {\n    const itemIndex = orderItems.findIndex(i => i.itemName === mod.itemName);\n    if (itemIndex !== -1) {\n      orderItems[itemIndex].quantity = mod.newQuantity;\n    }\n  }\n}\n\n// Add new items\n// Add new items (ONLY if item does NOT already exist)\nif (updates.addItems && updates.addItems.length > 0) {\n  for (const newItem of updates.addItems) {\n    const exists = orderItems.some(\n      item => item.itemName === newItem.itemName\n    );\n\n    if (!exists) {\n      orderItems.push({\n        itemName: newItem.itemName,\n        quantity: newItem.quantity,\n        customizations: newItem.customizations || {}\n      });\n    }\n  }\n}\n\n\n// Update instructions\nconst newInstructions = updates.newInstructions || data.currentInstructions;\n\nreturn {\n  json: {\n    orderId: data.orderId,\n    updatedOrderItems: orderItems,\n    newInstructions: newInstructions\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        352
+      ],
+      "id": "e61b24e1-0573-490f-836d-9692b2909678",
+      "name": "Apply Updates"
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1104,
+        352
+      ],
+      "id": "4fc90878-dd3f-429a-809c-e38bd9ccbb1c",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Menu item (from search / Airtable node)\nconst menuItem = $input.item.json;\n\n// Order item (from Split Out1)\nconst originalOrderItem = $node[\"Split Out1\"].json;\n\n// 1. Safe reads\nconst itemName = originalOrderItem.itemName;\nconst quantity = Number(originalOrderItem.quantity || 0);\nconst customizations = originalOrderItem.customizations || {};\n\nconst basePrice = Number(menuItem.Price || 0);\n\n// 2. Portion multiplier\nlet priceMultiplier = 1;\n\nif (customizations.portion === \"Large\") {\n  priceMultiplier = 1.5;\n} else if (customizations.portion === \"Small\") {\n  priceMultiplier = 0.75;\n}\n\n// 3. Calculate\nconst itemTotal = basePrice * quantity * priceMultiplier;\n\n// 4. Output\nreturn {\n  json: {\n    itemName,\n    quantity,\n    basePrice,\n    priceMultiplier,\n    itemTotal,\n    customizations\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        336
+      ],
+      "id": "822eb70f-6bbd-4869-af76-0c499951229e",
+      "name": "Calculate item total"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appf2mEzSZXKSCnXJ",
+          "mode": "list",
+          "cachedResultName": "Spice72 Menu & Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbloy6W5SYjNbCPWN",
+          "mode": "list",
+          "cachedResultName": "Menu",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ/tbloy6W5SYjNbCPWN"
+        },
+        "filterByFormula": "={{ \"LOWER(TRIM({Item Name})) = LOWER(TRIM('\" + $json.itemName.replace(/'/g, \"\\\\'\") + \"'))\" }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1440,
+        528
+      ],
+      "id": "94f594c9-8307-4838-836d-f592f932a6a9",
+      "name": "Search records",
+      "alwaysOutputData": true,
+      "credentials": {
+  "airtableTokenApi": {
+    "id": "ENV_AIRTABLE_API",
+    "name": "Airtable Credential (Env)"
+  }
+}
+    },
+    {
+      "parameters": {
+        "jsCode": "const allItems = $input.all();\nconst data = $node[\"Apply Updates\"].json;\n\nlet totalPrice = 0;\nconst itemMap = new Map();\n\n// --------------------\n// 1. Deduplicate + rebuild items\n// --------------------\nfor (const item of allItems) {\n  const name = item.json.itemName;\n  const quantity = Number(item.json.quantity || 0);\n  const itemTotal = Number(item.json.itemTotal || 0);\n  const customizations = item.json.customizations || {};\n\n  if (itemMap.has(name)) {\n    const existing = itemMap.get(name);\n    existing.quantity += quantity;\n    existing.itemTotal += itemTotal;\n  } else {\n    itemMap.set(name, {\n      itemName: name,\n      quantity,\n      customizations,\n      itemTotal\n    });\n  }\n\n  totalPrice += itemTotal;\n}\n\nconst orderItemsFormatted = Array.from(itemMap.values());\n\n// --------------------\n// 2. Recalculate prep time\n// --------------------\nconst itemCount = orderItemsFormatted.reduce(\n  (sum, item) => sum + item.quantity,\n  0\n);\n\nconst estimatedPrepTime = 15 + itemCount * 5;\n\n// --------------------\n// 3. RETURN EVERYTHING Airtable + ClickUp need\n// --------------------\nreturn {\n  json: {\n    orderId: data.orderId,\n\n    customerName: data.customerName,\n    customerPhone: data.customerPhone,\n    languageUsed: data.languageUsed || \"English\",\n    orderStatus: data.orderStatus || \"Pending\",\n\n    orderItemsJSON: JSON.stringify(orderItemsFormatted, null, 2),\n    totalPrice,\n    specialInstructions: data.newInstructions,\n    estimatedPrepTime\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1456,
+        336
+      ],
+      "id": "93d9f475-de70-4793-995c-b28481a5c8bc",
+      "name": "Format Updated Order"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appf2mEzSZXKSCnXJ",
+          "mode": "list",
+          "cachedResultName": "Spice72 Menu & Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbldRjpthX4x9eTJm",
+          "mode": "list",
+          "cachedResultName": "Orders",
+          "cachedResultUrl": "https://airtable.com/appf2mEzSZXKSCnXJ/tbldRjpthX4x9eTJm"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Order Items": "={{ $json.orderItemsJSON }}",
+            "Total Price": "={{ $json.totalPrice }}",
+            "Order Status": "={{ $json.orderStatus }}",
+            "Special Instructions": "={{ $json.specialInstructions }}",
+            "Estimated Prep Time": "={{ $json.estimatedPrepTime }}",
+            "Language Used": "={{ $json.languageUsed }}",
+            "id": "={{ $json.orderId }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Order ID",
+              "displayName": "Order ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "Customer Phone",
+              "displayName": "Customer Phone",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Customer Name",
+              "displayName": "Customer Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Order Items",
+              "displayName": "Order Items",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Total Price",
+              "displayName": "Total Price",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Order Status",
+              "displayName": "Order Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Pending",
+                  "value": "Pending"
+                },
+                {
+                  "name": "Confirmed",
+                  "value": "Confirmed"
+                },
+                {
+                  "name": "Preparing",
+                  "value": "Preparing"
+                },
+                {
+                  "name": "Ready",
+                  "value": "Ready"
+                },
+                {
+                  "name": "Delivered",
+                  "value": "Delivered"
+                },
+                {
+                  "name": "Cancelled",
+                  "value": "Cancelled"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Special Instructions",
+              "displayName": "Special Instructions",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Estimated Prep Time",
+              "displayName": "Estimated Prep Time",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Language Used",
+              "displayName": "Language Used",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "English",
+                  "value": "English"
+                },
+                {
+                  "name": "Punjabi",
+                  "value": "Punjabi"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Call Logs",
+              "displayName": "Call Logs",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1632,
+        336
+      ],
+      "id": "a299f93c-393b-46f0-bb64-e40adfe5942f",
+      "name": "Update record",
+      "credentials": {
+  "airtableTokenApi": {
+    "id": "ENV_AIRTABLE_API",
+    "name": "Airtable Credential (Env)"
+  }
+}
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "updatedOrderItems",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        528
+      ],
+      "id": "7e28eb2b-bcf8-42a5-b16b-e544eeaecd5f",
+      "name": "Split Out1"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"orderId\": \"recsxfDasGANu7Hsm\",\n  \"updates\": {\n  \"addItems\": [\n    {\n      \"itemName\": \"Mango Lassi\",\n      \"quantity\": 2,\n      \"customizations\": {}\n    }\n  ],\n  \"removeItems\": [],\n  \"modifyItems\": [\n    {\n      \"itemName\": \"Chicken Biryani\",\n      \"newQuantity\": 3\n    }\n  ],\n  \"newInstructions\": \"Extra spicy and extra raita please\"\n}\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        160,
+        0
+      ],
+      "id": "42df9fbf-10c8-4acb-a108-669cc01c15da",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "id": "={{ $json.taskId }}",
+        "updateFields": {
+          "content": "=**Customer:** {{ $json.customerName }}\n**Phone:** {{ $json.customerPhone }}\n\n**Total:** ₹{{ $json.totalPrice }}\n**Prep Time:** {{ $json.prepTime }} mins\n**Language:** {{ $json.languageUsed }}\n\n**Order Items**\n{{ $json.orderItemsFormatted }}\n\n**Special Instructions**\n{{ $json.specialInstructions }}\n",
+          "markdownContent": true
+        }
+      },
+      "type": "n8n-nodes-base.clickUp",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        336
+      ],
+      "id": "b5824798-422a-4efe-a896-7993f63e6398",
+      "name": "Update a task",
+      "credentials": {
+        "clickUpApi": {
+  "id": "ENV_CLICKUP_API",
+  "name": "ClickUp Credential (Env)"
+}
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// --------------------\n// 1. Get Airtable data\n// --------------------\nconst airtableData = $input.item.json;\nconst fields = airtableData.fields;\n\n// --------------------\n// 2. Parse Order Items JSON\n// --------------------\nlet orderItems = [];\n\ntry {\n  orderItems = JSON.parse(fields[\"Order Items\"]);\n} catch (e) {\n  orderItems = [];\n}\n\n// --------------------\n// 3. Format items for ClickUp (Markdown)\n// --------------------\nlet itemsText = \"\";\n\nfor (const item of orderItems) {\n  itemsText += `• ${item.quantity}x ${item.itemName}`;\n\n  if (item.customizations && Object.keys(item.customizations).length > 0) {\n    const customs = [];\n\n    if (item.customizations.spiceLevel) {\n      customs.push(`${item.customizations.spiceLevel} spice`);\n    }\n    if (item.customizations.portion) {\n      customs.push(`${item.customizations.portion} portion`);\n    }\n\n    if (customs.length > 0) {\n      itemsText += ` (${customs.join(\", \")})`;\n    }\n  }\n\n  itemsText += ` — ₹${item.itemTotal}\\n`;\n}\n\n// --------------------\n// 4. Get ClickUp Task ID\n// --------------------\nconst clickupTaskId = fields[\"ClickUp Task ID\"];\n\nif (!clickupTaskId) {\n  throw new Error(`❌ ClickUp Task ID missing for record ${airtableData.id}`);\n}\n\n// --------------------\n// 5. Return CLEAN ClickUp payload\n// --------------------\nreturn [{\n  json: {\n    taskId: clickupTaskId,\n\n    customerName: fields[\"Customer Name\"],\n    customerPhone: fields[\"Customer Phone\"],\n\n    orderItemsFormatted: itemsText.trim(),\n\n    totalPrice: fields[\"Total Price\"],\n    prepTime: fields[\"Estimated Prep Time\"],\n\n    specialInstructions: fields[\"Special Instructions\"] || \"None\",\n    languageUsed: fields[\"Language Used\"] || \"English\",\n    orderStatus: fields[\"Order Status\"] || \"Pending\"\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        336
+      ],
+      "id": "e5887320-0d1b-40c7-adcc-f0738c42888a",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        352
+      ],
+      "id": "9318952b-f78d-4450-be78-32f825e71e6f",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get existing order": {
+      "main": [
+        [
+          {
+            "node": "Parse Current Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input node": {
+      "main": [
+        [
+          {
+            "node": "Get existing order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Current Order": {
+      "main": [
+        [
+          {
+            "node": "Apply Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Calculate item total",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Split Out1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Updates": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate item total": {
+      "main": [
+        [
+          {
+            "node": "Format Updated Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Updated Order": {
+      "main": [
+        [
+          {
+            "node": "Update record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update record": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out1": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Update a task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Input node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "640e0e24-e7c9-479f-95b5-8468af38be15",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ade8168786351a9ff8bbc663c2e765c8e02ce207cdf3151acbac2a407213ed35"
+  },
+  "id": "GpxuODIqZcAsLeRZ",
+  "tags": []
+}
